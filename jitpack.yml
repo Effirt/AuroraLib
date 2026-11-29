@@ -1,0 +1,5 @@
+jdk:
+  - 25
+install:
+  - git config --global --add safe.directory /build
+  - ./gradlew clean publishToMavenLocal
