@@ -1,6 +1,6 @@
 plugins {
     id "java"
-    id "com.gradleup.shadow" version "9.5.0"
+    id "maven-publish"
 }
 
 java {
@@ -33,23 +33,24 @@ repositories {
     }
 }
 
-jar {
-    enabled = false
-}
-
-shadowJar {
-    archiveBaseName.set("${project.mod_name}")
-    archiveClassifier.set("")
-    archiveVersion.set("")
-    mergeServiceFiles()
-    manifest {
-        attributes(
-                "Main-Class": "${project.group}.${project.mod_package}.Main",
-                "Implementation-Version": "${project.mod_version}"
-        )
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            artifactId = project.mod_package
+            pom {
+                name = "${project.mod_name}"
+                url = "https://github.com/Effirt/AuroraLib"
+                licenses {
+                    license {
+                        name = "MIT"
+                    }
+                }
+                scm {
+                    url = "https://github.com/Effirt/AuroraLib"
+                    connection = "scm:git:https://github.com/Effirt/AuroraLib.git"
+                }
+            }
+        }
     }
-    exclude "META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA"
-    exclude "fabric.mod.json"
-    exclude "icon.png"
-    exclude "Example.mixin.json"
 }
