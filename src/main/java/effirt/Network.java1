@@ -1,0 +1,590 @@
+package effirt;
+
+import cd.cc.effirt.auroralib.exception.NetworkException;
+
+import java.io.*;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.net.URLDecoder;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class Network {
+    private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36";
+
+    public interface ProgressCallback {
+        void onProgress(String fileName, long downloadedBytes, long totalBytes, long speedBytesPerSecond, int remainingThreads);
+
+        default void onComplete(boolean success, String fileName, long totalBytes) {
+        }
+    }
+
+    public static void networkDownload(String URL, Path filePath, int downloadThread) {
+        networkDownload(URL, filePath, downloadThread, null, null,null);
+    }
+
+    public static void networkDownload(String URL, Path filePath, int downloadThread, ProgressCallback callback) {
+        networkDownload(URL, filePath, downloadThread, callback, null,null);
+    }
+
+    public static void networkDownload(String URL, Path filePath, int downloadThread, ProgressCallback callback, String customUserAgent) {
+        networkDownload(URL, filePath, downloadThread, callback, customUserAgent,null);
+    }
+
+    public static void networkDownload(String URL, Path filePath, int downloadThread, ProgressCallback callback, String customUserAgent ,Path name) {
+        try {
+            // 1. 先通过HEAD请求获取响应头，读取服务端文件名
+            String serverFileName;
+            long contentLength;
+            boolean supportsRanges;
+            HttpURLConnection headConn = null;
+            try {
+                URL url = URI.create(URL).toURL();
+                headConn = (HttpURLConnection) url.openConnection();
+                headConn.setRequestProperty("User-Agent", Objects.requireNonNullElse(customUserAgent, USER_AGENT));
+                headConn.setRequestMethod("HEAD");
+                headConn.setConnectTimeout(25000);
+                headConn.setReadTimeout(25000);
+                headConn.connect();
+                int status = headConn.getResponseCode();
+                if (status == HttpURLConnection.HTTP_OK || status == HttpURLConnection.HTTP_PARTIAL) {
+                    contentLength = headConn.getHeaderFieldLong("Content-Length", -1);
+                    String acceptRanges = headConn.getHeaderField("Accept-Ranges");
+                    supportsRanges = "bytes".equalsIgnoreCase(acceptRanges);
+                    // 新增：解析服务端返回文件名
+                    serverFileName = extractFileNameFromContentDisposition(headConn);
+                } else {
+                    throw new NetworkException("HEAD request failed :" + status);
+                }
+            } finally {
+                if (headConn != null) headConn.disconnect();
+            }
+
+            // 2. 文件名优先级：服务端header > URL解析 > 随机默认名
+            String urlFileName = extractFileName(URL);
+            String fileName = serverFileName != null && !serverFileName.isBlank()
+                    ? serverFileName
+                    : urlFileName;
+            // 对服务端文件名同样做非法字符清洗（和extractFileName逻辑一致）
+            fileName = fileName.replaceAll("[\\\\/:*?\"<>|]", "_")
+                    .replaceAll("[\\x00-\\x1F\\x7F]", "")
+                    .replaceAll("^[.\\s]+|[.\\s]+$", "");
+            if (fileName.isBlank()) {
+                String radomString = RandomString.generate(11);
+                fileName = "downloadFile_" + radomString;
+            }
+
+            Path savePath = filePath.resolve(fileName);
+            Path parent = savePath.getParent();
+            if (parent != null && !Files.exists(parent)) {
+                Files.createDirectories(parent);
+            }
+
+            if (!supportsRanges || downloadThread == 1) {
+                singleThreadDownload(URL, savePath, contentLength, fileName, callback, customUserAgent);
+                return;
+            }
+            try (RandomAccessFile raf = new RandomAccessFile(savePath.toFile(), "rw")) {
+                raf.setLength(contentLength);
+            }
+            long blockSize = contentLength / downloadThread;
+            ExecutorService executor = Executors.newFixedThreadPool(downloadThread);
+            CountDownLatch latch = new CountDownLatch(downloadThread);
+            AtomicLong totalDownloaded = new AtomicLong(0);
+            final boolean[] failed = {false};
+            for (int i = 0; i < downloadThread; i++) {
+                long start = i * blockSize;
+                long end = (i == downloadThread - 1) ? contentLength - 1 : (i + 1) * blockSize - 1;
+                executor.submit(() -> {
+                    if (failed[0]) return;
+                    try {
+                        downloadChunk(URL, savePath, start, end, totalDownloaded, customUserAgent);
+                    } catch (Exception e) {
+                        failed[0] = true;
+                        throw new NetworkException("Download failed", e);
+                    } finally {
+                        latch.countDown();
+                    }
+                });
+            }
+            final long finalContentLength = contentLength;
+            final ProgressCallback finalCallback = callback;
+            final String finalFileName = fileName;
+            Thread progressPrinter = new Thread(() -> {
+                long lastBytes = 0;
+                long lastTime = System.currentTimeMillis();
+                boolean firstCall = true;
+                while (!Thread.currentThread().isInterrupted() && latch.getCount() > 0) {
+                    long currentBytes = totalDownloaded.get();
+                    long now = System.currentTimeMillis();
+                    long timeDiff = now - lastTime;
+                    long speed = 0;
+                    if (timeDiff > 0 && finalCallback != null) {
+                        speed = (currentBytes - lastBytes) * 1000 / timeDiff;
+                    }
+                    if (finalCallback != null && (firstCall || currentBytes != lastBytes)) {
+                        finalCallback.onProgress(finalFileName, currentBytes, finalContentLength,
+                                speed, (int) latch.getCount());
+                        firstCall = false;
+                    }
+                    lastBytes = currentBytes;
+                    lastTime = now;
+                    try {
+                        Thread.sleep(11);
+                    } catch (Exception e) {
+                        break;
+                    }
+                }
+                if (finalCallback != null && latch.getCount() == 0) {
+                    long finalBytes = totalDownloaded.get();
+                    finalCallback.onProgress(finalFileName, finalBytes, finalContentLength, 0, 0);
+                }
+            });
+            progressPrinter.start();
+            latch.await();
+            progressPrinter.interrupt();
+            executor.shutdownNow();
+            if (failed[0]) {
+                Files.deleteIfExists(savePath);
+                if (callback != null) {
+                    callback.onProgress(fileName, 0, contentLength, 0, 0);
+                    callback.onComplete(false, fileName, contentLength);
+                }
+                throw new NetworkException("Multi thread download failed");
+            } else {
+                if (callback != null) {
+                    callback.onProgress(fileName, contentLength, contentLength, 0, 0);
+                    callback.onComplete(true, fileName, contentLength);
+                }
+            }
+            if (failed[0]) {
+                Files.deleteIfExists(savePath);
+                callback.onProgress(fileName, 0, contentLength, 0, 0);
+                callback.onComplete(false, fileName, contentLength);
+            } else {
+                if (callback != null) {
+                    callback.onProgress(fileName, contentLength, contentLength, 0, 0);
+                    callback.onComplete(true, fileName, contentLength);
+                }
+            }
+        } catch (Exception e) {
+            if (callback != null) {
+                callback.onProgress("", 0, -1, 0, 0);
+                callback.onComplete(false, "", -1);
+            }
+            throw new NetworkException("Download failed", e);
+        }
+    }
+
+    private static void singleThreadDownload(String URL, Path savePath, long contentLength, String fileName, ProgressCallback callback, String customUserAgent) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = URI.create(URL).toURL();
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestProperty("User-Agent", Objects.requireNonNullElse(customUserAgent, USER_AGENT));
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(25000);
+            conn.setReadTimeout(25000);
+            conn.connect();
+
+            int statusCode = conn.getResponseCode();
+            if (statusCode != HttpURLConnection.HTTP_OK) {
+                throw new NetworkException("Unexpected status :" + statusCode);
+            }
+
+            try (InputStream in = conn.getInputStream();
+                 ReadableByteChannel readChannel = Channels.newChannel(in);
+                 FileOutputStream fos = new FileOutputStream(savePath.toFile());
+                 FileChannel fileChannel = fos.getChannel()) {
+
+                ByteBuffer buffer = ByteBuffer.allocateDirect(8192);
+                long totalRead = 0;
+                long lastBytes = 0;
+                long lastTime = System.currentTimeMillis();
+                boolean firstCall = true;
+
+                long bytesRead;
+                while ((bytesRead = readChannel.read(buffer)) != -1) {
+                    buffer.flip();
+                    fileChannel.write(buffer);
+                    buffer.clear();
+                    totalRead += bytesRead;
+
+                    long now = System.currentTimeMillis();
+                    long timeDiff = now - lastTime;
+                    if (callback != null && (firstCall || timeDiff >= 200 || totalRead == contentLength)) {
+                        long speed = 0;
+                        if (timeDiff > 0) {
+                            speed = (totalRead - lastBytes) * 1000 / timeDiff;
+                        }
+                        callback.onProgress(fileName, totalRead, contentLength, speed, 1);
+                        firstCall = false;
+                        lastBytes = totalRead;
+                        lastTime = now;
+                    }
+                }
+
+                if (callback != null && totalRead == contentLength) {
+                    callback.onProgress(fileName, totalRead, contentLength, 0, 0);
+                    callback.onComplete(true, fileName, contentLength);
+                }
+
+                if (callback != null && contentLength == -1 && totalRead > 0) {
+                    callback.onProgress(fileName, totalRead, -1, 0, 0);
+                    callback.onComplete(false, fileName, contentLength);
+                }
+            }
+        } catch (Exception e) {
+            if (callback != null) {
+                callback.onProgress(fileName, 0, contentLength, 0, 0);
+                callback.onComplete(false, fileName, contentLength);
+            }
+            throw new NetworkException("Download failed", e);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static void downloadChunk(String URL, Path savePath, long start, long end, AtomicLong totalDownloaded, String customUserAgent) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            URL url = URI.create(URL).toURL();
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestProperty("User-Agent", Objects.requireNonNullElse(customUserAgent, USER_AGENT));
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("Range", "bytes=" + start + "-" + end);
+            conn.setConnectTimeout(25000);
+            conn.setReadTimeout(25000);
+            conn.connect();
+
+            int statusCode = conn.getResponseCode();
+            if (statusCode != HttpURLConnection.HTTP_PARTIAL && statusCode != HttpURLConnection.HTTP_OK) {
+                throw new NetworkException("Chunk download failed :" + statusCode);
+            }
+
+            try (InputStream in = conn.getInputStream();
+                 ReadableByteChannel readChannel = Channels.newChannel(in);
+                 RandomAccessFile raf = new RandomAccessFile(savePath.toFile(), "rw")) {
+
+                raf.seek(start);
+                FileChannel fileChannel = raf.getChannel();
+                ByteBuffer buffer = ByteBuffer.allocateDirect(8192);
+                long bytesRead;
+                while ((bytesRead = readChannel.read(buffer)) != -1) {
+                    buffer.flip();
+                    fileChannel.write(buffer);
+                    buffer.clear();
+                    totalDownloaded.addAndGet(bytesRead);
+                }
+            }
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String extractFileName(String URL) {
+        String radomString = RandomString.generate(11);
+        if (URL == null || URL.isEmpty()) {
+            return "downloadFile_" + radomString;
+        }
+        try {
+            int queryIndex = URL.indexOf('?');
+            int fragmentIndex = URL.indexOf('#');
+            int endIndex = URL.length();
+            if (queryIndex != -1) {
+                endIndex = queryIndex;
+            }
+            if (fragmentIndex != -1 && fragmentIndex < endIndex) {
+                endIndex = fragmentIndex;
+            }
+            String urlWithoutQuery = URL.substring(0, endIndex);
+
+            int lastSlash = urlWithoutQuery.lastIndexOf('/');
+            String fileName = (lastSlash >= 0) ? urlWithoutQuery.substring(lastSlash + 1) : urlWithoutQuery;
+
+            if (fileName.isEmpty()) {
+                return "downloadFile_" + radomString;
+            }
+
+            fileName = URLDecoder.decode(fileName, StandardCharsets.UTF_8);
+
+            fileName = fileName.replaceAll("[\\\\/:*?\"<>|]", "_")
+                    .replaceAll("[\\x00-\\x1F\\x7F]", "")
+                    .replaceAll("^[.\\s]+|[.\\s]+$", "");
+
+            if (fileName.isEmpty()) {
+                return "downloadFile_" + radomString;
+            }
+            return fileName;
+        } catch (Exception e) {
+            return "downloadFile_" + radomString;
+        }
+    }
+    private static String extractFileNameFromContentDisposition(HttpURLConnection conn) {
+        String disposition = conn.getHeaderField("Content-Disposition");
+        if (disposition == null) return null;
+
+        // 优先解析 RFC 5987 的 filename* （支持国际化）
+        Pattern patternStar = Pattern.compile("filename\\*\\s*=\\s*([^']+)''([^;]+)");
+        Matcher matcherStar = patternStar.matcher(disposition);
+        if (matcherStar.find()) {
+            String charset = matcherStar.group(1).trim();
+            String encoded = matcherStar.group(2);
+            try {
+                return URLDecoder.decode(encoded, charset);
+            } catch (Exception e) {
+                // 解码失败则忽略，继续尝试普通 filename
+            }
+        }
+
+        // 尝试带引号的 filename
+        Pattern patternQuoted = Pattern.compile("filename\\s*=\\s*\"([^\"]*)\"");
+        Matcher matcherQuoted = patternQuoted.matcher(disposition);
+        if (matcherQuoted.find()) {
+            return matcherQuoted.group(1);
+        }
+
+        // 尝试无引号的 filename（不推荐，但作为兜底）
+        Pattern patternPlain = Pattern.compile("filename\\s*=\\s*([^;]+)");
+        Matcher matcherPlain = patternPlain.matcher(disposition);
+        if (matcherPlain.find()) {
+            return matcherPlain.group(1).trim();
+        }
+
+        return null;
+    }
+
+    public static byte[] networkGet(String urlString) {
+        return networkGet(urlString, null);
+    }
+
+    public static byte[] networkGet(String urlString, String customUserAgent) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = URI.create(urlString).toURL();
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestProperty("User-Agent", Objects.requireNonNullElse(customUserAgent, USER_AGENT));
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(25000);
+            conn.setReadTimeout(25000);
+            conn.connect();
+
+            int status = conn.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw new NetworkException("Get failed :" + status);
+            }
+
+            try (InputStream in = conn.getInputStream();
+                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int len;
+                while ((len = in.read(buffer)) != -1) {
+                    baos.write(buffer, 0, len);
+                }
+                return baos.toByteArray();
+            }
+        } catch (Exception e) {
+            throw new NetworkException("Get failed", e);
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    public static byte[] networkGetWithHeaders(String urlString, Map<String, String> headers, String customUserAgent) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = URI.create(urlString).toURL();
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestProperty("User-Agent", customUserAgent != null ? customUserAgent : USER_AGENT);
+            if (headers != null) {
+                for (Map.Entry<String, String> entry : headers.entrySet()) {
+                    conn.setRequestProperty(entry.getKey(), entry.getValue());
+                }
+            }
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(25000);
+            conn.setReadTimeout(25000);
+            conn.connect();
+
+            int status = conn.getResponseCode();
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw new NetworkException("Get failed :" + status);
+            }
+
+            try (InputStream in = conn.getInputStream();
+                 ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int len;
+                while ((len = in.read(buffer)) != -1) {
+                    baos.write(buffer, 0, len);
+                }
+                return baos.toByteArray();
+            }
+        } catch (Exception e) {
+            throw new NetworkException("Get failed", e);
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    public static String networkGetWithHeaders(String urlString, Map<String, String> headers) {
+        byte[] data = networkGetWithHeaders(urlString,headers,null);
+        return new String(data,StandardCharsets.UTF_8);
+    }
+
+    public static String networkGetString(String urlString, String customUserAgent) {
+        byte[] data = networkGet(urlString, customUserAgent);
+        return new String(data, StandardCharsets.UTF_8);
+    }
+
+    public static String networkGetString(String urlString) {
+        byte[] data = networkGet(urlString);
+        return new String(data, StandardCharsets.UTF_8);
+    }
+
+    public static String formatByteUnit(long count, String byteStr, String kiBStr , String miBStr , String giBStr ,String tiBStr) {
+        if (count < 1024) {
+            return byteStr;
+        }
+        long kiB = count / 1024;
+        if (kiB < 1024) {
+            return kiBStr;
+        }
+        long miB = kiB / 1024;
+        if (miB < 1024) {
+            return miBStr;
+        }
+        long giB = miB / 1024;
+        if (giB < 1024) {
+            return giBStr;
+        }
+        return tiBStr;
+    }
+
+    public static double formatByte(long count, int maxLevel) {
+        if (maxLevel <= 1) {
+            return count;
+        }
+        double val = count;
+        for(int i = 2;i <= maxLevel;i++){
+            val = val / 1024.00;
+        }
+        return val;
+    }
+
+    public static double formatByte(long count) {
+        if (count < 1024) {
+            return count;
+        }
+        double kiB = count / 1024.00;
+        if (kiB < 1024) {
+            return kiB;
+        }
+        double miB = kiB / 1024.00;
+        if (miB < 1024) {
+            return miB;
+        }
+        double giB = miB / 1024.00;
+        if (giB < 1024) {
+            return giB;
+        }
+        return giB / 1024.00;
+    }
+
+    public static String format(long downloaded ,long total,String byteStr, String kiBStr , String miBStr , String giBStr ,String tiBStr ,String customA ,String customB,int max) {
+        double doubleTotal = total;
+        double doubleDownloaded = formatByte(downloaded,1);
+        String falt = formatByteUnit(downloaded,"1", "12", "123", "1234", "12345");
+        String finallyReturn;
+        String formatTemplate = "%." + max + "f%s%." + max + "f%s%s";
+        switch (falt) {
+            case "12" -> {
+                doubleDownloaded = formatByte(downloaded,2);
+                doubleTotal = formatByte(total,2);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded, customA,
+                        doubleTotal, customB,
+                        kiBStr);
+
+            }
+            case "123" -> {
+                doubleDownloaded = formatByte(downloaded,3);
+                doubleTotal = formatByte(total,3);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded, customA,
+                        doubleTotal, customB,
+                        miBStr);
+            }
+            case "1234" -> {
+                doubleDownloaded = formatByte(downloaded,4);
+                doubleTotal = formatByte(total,4);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded, customA,
+                        doubleTotal, customB,
+                        giBStr);
+            }
+            case "12345" -> {
+                doubleDownloaded = formatByte(downloaded,5);
+                doubleTotal = formatByte(total,5);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded, customA,
+                        doubleTotal, customB,
+                        tiBStr);
+            }
+            default -> finallyReturn = String.format(formatTemplate, doubleDownloaded, customA, doubleTotal, customB, byteStr);
+        }
+        return finallyReturn;
+    }
+
+    public static String format(long downloaded ,String byteStr, String kiBStr , String miBStr , String giBStr ,String tiBStr ,String custom,int max) {
+        double doubleDownloaded = formatByte(downloaded,1);
+        String falt = formatByteUnit(downloaded,"1", "12", "123", "1234", "12345");
+        String finallyReturn;
+        String formatTemplate = "%." + max + "f%s%s";
+        switch (falt) {
+            case "12" -> {
+                doubleDownloaded = formatByte(downloaded,2);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded, custom,
+                        kiBStr);
+
+            }
+            case "123" -> {
+                doubleDownloaded = formatByte(downloaded,3);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded,custom,
+                        miBStr);
+            }
+            case "1234" -> {
+                doubleDownloaded = formatByte(downloaded,4);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded,custom,
+                        giBStr);
+            }
+            case "12345" -> {
+                doubleDownloaded = formatByte(downloaded,5);
+                finallyReturn = String.format(formatTemplate,
+                        doubleDownloaded,custom,
+                        tiBStr);
+            }
+            default -> finallyReturn = String.format(formatTemplate, doubleDownloaded,custom, byteStr);
+        }
+        return finallyReturn;
+    }
+}

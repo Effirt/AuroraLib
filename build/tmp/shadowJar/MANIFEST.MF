@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Main-Class: cd.cc.effirt.util.Main
+Implementation-Version: 1.0.0
+

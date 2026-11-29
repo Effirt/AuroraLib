@@ -1,0 +1,60 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "cd.cc.effirt",
+    "module": "auroralib",
+    "version": "1.0.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.2.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "auroralib-1.0.0.jar",
+          "url": "auroralib-1.0.0.jar",
+          "size": 25358,
+          "sha512": "48fa4eba320b8e069e34b0ef6474a0c7a8219e0cabdca7134ce8829d7933f60a992dfe31695c45f14990256f88ed24a5fee4cb194adc8ee2a6efa4acc8fa7ab6",
+          "sha256": "d738b0927e846aca0214cd9849c29a37cc21175818852c1c938f1b26d134d781",
+          "sha1": "6357e10033690af512bee28111eac1441a77b06f",
+          "md5": "6061e066cc70ec4793ba6b4f76ea739a"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 17,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "auroralib-1.0.0.jar",
+          "url": "auroralib-1.0.0.jar",
+          "size": 25358,
+          "sha512": "48fa4eba320b8e069e34b0ef6474a0c7a8219e0cabdca7134ce8829d7933f60a992dfe31695c45f14990256f88ed24a5fee4cb194adc8ee2a6efa4acc8fa7ab6",
+          "sha256": "d738b0927e846aca0214cd9849c29a37cc21175818852c1c938f1b26d134d781",
+          "sha1": "6357e10033690af512bee28111eac1441a77b06f",
+          "md5": "6061e066cc70ec4793ba6b4f76ea739a"
+        }
+      ]
+    }
+  ]
+}
