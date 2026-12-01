@@ -5,10 +5,10 @@ import java.io.StringWriter;
 import java.util.Map;
 
 public class Log {
-    private static final String LOG_FORMAT_INFO = System.getProperty("Log.format.info", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${colorRgb:100,149,237}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset}${handle} ${message}");
-    private static final String LOG_FORMAT_WARN = System.getProperty("Log.format.warn", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${color:yellow}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset}${handle} ${message}");
-    private static final String LOG_FORMAT_ERROR = System.getProperty("Log.format.error", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${color:red}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset}${handle} ${message}");
-    private static final String LOG_FORMAT_DEBUG = System.getProperty("Log.format.debug", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${colorRgb:181,181,239}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset}${handle} ${message}");
+    private static final String LOG_FORMAT_INFO = System.getProperty("Log.format.info", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${colorRgb:100,149,237}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}]${color:reset} ${message}");
+    private static final String LOG_FORMAT_WARN = System.getProperty("Log.format.warn", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${color:yellow}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}]${color:reset} ${message}");
+    private static final String LOG_FORMAT_ERROR = System.getProperty("Log.format.error", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${color:red}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}]${color:reset} ${message}");
+    private static final String LOG_FORMAT_DEBUG = System.getProperty("Log.format.debug", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${colorRgb:181,181,239}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
 
     private static final boolean LOG_COLOR = Boolean.parseBoolean(System.getProperty("Log.color", "true"));
     private static final boolean LOG_INFO = Boolean.parseBoolean(System.getProperty("Log.info", "true"));
@@ -54,7 +54,7 @@ public class Log {
     }
 
     public static Logger getLogger(String handle) {
-        String finalHandle = (handle.isBlank()) ? "" : " [" + handle + "]";
+        String finalHandle = (handle.isBlank()) ? "" : handle;
         return new Logger() {
             @Override
             public void info(String message) {
