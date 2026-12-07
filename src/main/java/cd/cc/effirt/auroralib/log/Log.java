@@ -5,25 +5,31 @@ import java.io.StringWriter;
 import java.util.Map;
 
 public class Log {
-    private static final String LOG_FORMAT_INFO = System.getProperty("Log.format.info", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${colorRgb:100,149,237}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
-    private static final String LOG_FORMAT_WARN = System.getProperty("Log.format.warn", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${color:yellow}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
-    private static final String LOG_FORMAT_ERROR = System.getProperty("Log.format.error", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${color:red}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
-    private static final String LOG_FORMAT_DEBUG = System.getProperty("Log.format.debug", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${colorRgb:181,181,239}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
+    private static volatile String LOG_FORMAT = System.getProperty("Log.format");
+    private static volatile String LOG_FORMAT_INFO = System.getProperty("Log.format.info", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${colorRgb:100,149,237}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
+    private static volatile String LOG_FORMAT_WARN = System.getProperty("Log.format.warn", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${color:yellow}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
+    private static volatile String LOG_FORMAT_ERROR = System.getProperty("Log.format.error", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${color:red}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
+    private static volatile String LOG_FORMAT_DEBUG = System.getProperty("Log.format.debug", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${colorRgb:181,181,239}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
 
-    private static final boolean LOG_COLOR = Boolean.parseBoolean(System.getProperty("Log.color", "true"));
-    private static final boolean LOG_INFO = Boolean.parseBoolean(System.getProperty("Log.info", "true"));
-    private static final boolean LOG_WARN = Boolean.parseBoolean(System.getProperty("Log.warn", "true"));
-    private static final boolean LOG_ERROR = Boolean.parseBoolean(System.getProperty("Log.error", "true"));
-    private static final boolean LOG_DEBUG = Boolean.parseBoolean(System.getProperty("Log.debug", "false"));
+    private static volatile boolean LOG_COLOR = Boolean.parseBoolean(System.getProperty("Log.color", "true"));
+    private static volatile boolean LOG_INFO = Boolean.parseBoolean(System.getProperty("Log.info", "true"));
+    private static volatile boolean LOG_WARN = Boolean.parseBoolean(System.getProperty("Log.warn", "true"));
+    private static volatile boolean LOG_ERROR = Boolean.parseBoolean(System.getProperty("Log.error", "true"));
+    private static volatile boolean LOG_DEBUG = Boolean.parseBoolean(System.getProperty("Log.debug", "false"));
 
     private static void log(LogLevelEnum level, String handle, String message, Throwable t) {
         String throwableStack = renderThrowable(t);
-        String format = switch (level) {
-            case INFO -> LOG_FORMAT_INFO;
-            case WARN -> LOG_FORMAT_WARN;
-            case ERROR -> LOG_FORMAT_ERROR;
-            case DEBUG -> LOG_FORMAT_DEBUG;
-        };
+        String format;
+        if (LOG_FORMAT == null) {
+            format = switch (level) {
+                case INFO -> LOG_FORMAT_INFO;
+                case WARN -> LOG_FORMAT_WARN;
+                case ERROR -> LOG_FORMAT_ERROR;
+                case DEBUG -> LOG_FORMAT_DEBUG;
+            };
+        } else {
+            format = LOG_FORMAT;
+        }
 
         Map<String, String> vars = TemplateParse.buildVars(level.name(), handle, message);
         String logLine = TemplateParse.render(format, vars, LOG_COLOR);
@@ -100,5 +106,45 @@ public class Log {
 
     public static Logger getLogger(Class<?> clazz) {
         return getLogger(clazz.getName());
+    }
+
+    public static void setLogFormat(String s) {
+        LOG_FORMAT = s;
+    }
+
+    public static void setLogFormatInfo(String s) {
+        LOG_FORMAT_INFO = s;
+    }
+
+    public static void setLogFormatWarn(String s) {
+        LOG_FORMAT_WARN = s;
+    }
+
+    public static void setLogFormatError(String s) {
+        LOG_FORMAT_ERROR = s;
+    }
+
+    public static void setLogFormatDebug(String s) {
+        LOG_FORMAT_DEBUG = s;
+    }
+
+    public static void setLogColor(boolean b) {
+        LOG_COLOR = b;
+    }
+
+    public static void setLogInfo(boolean b) {
+        LOG_INFO = b;
+    }
+
+    public static void setLogWarn(boolean b) {
+        LOG_WARN = b;
+    }
+
+    public static void setLogError(boolean b) {
+        LOG_ERROR = b;
+    }
+
+    public static void setLogDebug(boolean b) {
+        LOG_DEBUG = b;
     }
 }

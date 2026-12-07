@@ -1,32 +1,32 @@
 package cd.cc.effirt.auroralib.log;
 
 public class Fmt {
-    public static String fmt(String template, Object[] args, int argCount) {
-        if (template == null) return null;
-        if (args == null || argCount == 0) return template;
+    public static String fmt(String s, Object[] o, int i) {
+        if (s == null) return null;
+        if (o == null || i == 0) return s;
 
-        StringBuilder sb = new StringBuilder(template.length() + 50);
-        int argIdx = 0;
-        int len = template.length();
-        for (int i = 0; i < len; i++) {
-            char c = template.charAt(i);
+        StringBuilder sb = new StringBuilder(s.length() + 50);
+        int i1 = 0;
+        int i2 = s.length();
+        for (int i3 = 0; i3 < i2; i3++) {
+            char c = s.charAt(i3);
             if (c == '\\') {
-                if (i + 1 < len) {
-                    char next = template.charAt(i + 1);
-                    if (next == '\\' || next == '{') {
-                        sb.append(next);
-                        i++;
+                if (i3 + 1 < i2) {
+                    char c1 = s.charAt(i3 + 1);
+                    if (c1 == '\\' || c1 == '{') {
+                        sb.append(c1);
+                        i3++;
                         continue;
                     }
                 }
                 sb.append(c);
-            } else if (c == '{' && i + 1 < len && template.charAt(i + 1) == '}') {
-                if (argIdx < argCount) {
-                    sb.append(args[argIdx++]);
+            } else if (c == '{' && i3 + 1 < i2 && s.charAt(i3 + 1) == '}') {
+                if (i1 < i) {
+                    sb.append(o[i1++]);
                 } else {
                     sb.append("{}");
                 }
-                i++;
+                i3++;
             } else {
                 sb.append(c);
             }

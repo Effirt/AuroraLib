@@ -36,10 +36,6 @@ public class TemplateParse {
     }
 
     private static String resolveExpr(String expr, Map<String, String> vars, boolean useColor) {
-        if (expr.equals("color:reset")) {
-            if (!useColor) return "";
-            return Print.resetStr();
-        }
         if (expr.startsWith("time:")) {
             String pattern = expr.substring(5);
             return LocalDateTime.now().format(DateTimeFormatter.ofPattern(pattern));
@@ -47,24 +43,26 @@ public class TemplateParse {
         if (expr.startsWith("color:")) {
             if (!useColor) return "";
             String c = expr.substring(6);
+            if (c.equals("reset"))
+                return Print.resetStr();
             try {
                 return Print.colorStr(c, false);
             } catch (PrintException e) {
-                return "color: " + e.getMessage();
+                return "[color: " + e.getMessage() + "]";
             }
         }
         if (expr.startsWith("colorRgb:")) {
             if (!useColor) return "";
             String rgb = expr.substring(9);
             String[] parts = rgb.split(",");
-            if (parts.length != 3) return "colorRgb: Invalid parameter";
+            if (parts.length != 3) return "[colorRgb: Invalid parameter]";
             try {
                 int r = Integer.parseInt(parts[0].trim());
                 int g = Integer.parseInt(parts[1].trim());
                 int b = Integer.parseInt(parts[2].trim());
                 return Print.colorRGBStr(r, g, b, false);
             } catch (Exception e) {
-                return "colorRgb: " + e.getMessage();
+                return "[colorRgb: " + e.getMessage() + "]";
             }
         }
         if (expr.startsWith("color256:")) {
@@ -74,7 +72,7 @@ public class TemplateParse {
                 int code = Integer.parseInt(codeStr.trim());
                 return Print.color256Str(code, false);
             } catch (Exception e) {
-                return "color256: " + e.getMessage();
+                return "[color256: " + e.getMessage() + "]";
             }
         }
         if (expr.startsWith("style:")) {
@@ -83,7 +81,7 @@ public class TemplateParse {
             try {
                 return Print.styleStr(s);
             } catch (PrintException e) {
-                return "style: " + e.getMessage();
+                return "[style: " + e.getMessage() + "]";
             }
         }
         if (vars.containsKey(expr)) {

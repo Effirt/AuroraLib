@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-@Deprecated
+@Deprecated()
 public class Log {
     private enum Level {
         INFO("INFO", null, 2),

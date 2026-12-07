@@ -1,19 +1,19 @@
 package cd.cc.effirt.auroralib.log;
 
 public interface Logger {
-    void info(String message);
+    void info(String s);
 
-    void info(String format, Object... args);
+    void info(String s, Object... o);
 
-    void warn(String message);
+    void warn(String s);
 
-    void warn(String format, Object... args);
+    void warn(String s, Object... o);
 
-    void error(String message);
+    void error(String s);
 
-    void error(String format, Object... args);
+    void error(String s, Object... o);
 
-    void debug(String message);
+    void debug(String s);
 
-    void debug(String format, Object... args);
+    void debug(String s, Object... o);
 }
