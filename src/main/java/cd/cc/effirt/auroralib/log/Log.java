@@ -4,7 +4,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Map;
 
-public class Log {
+public class Log implements LogInterface{
     private static volatile String LOG_FORMAT = System.getProperty("Log.format");
     private static volatile String LOG_FORMAT_INFO = System.getProperty("Log.format.info", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${colorRgb:100,149,237}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
     private static volatile String LOG_FORMAT_WARN = System.getProperty("Log.format.warn", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${color:yellow}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
@@ -41,7 +41,6 @@ public class Log {
         IO.println(finalLine);
     }
 
-
     private static void logArgs(LogLevelEnum level, String handle, String format, Object... args) {
         int argCount = (args == null) ? 0 : args.length;
         Throwable throwable = null;
@@ -59,7 +58,8 @@ public class Log {
         return sw.toString();
     }
 
-    public static Logger getLogger(String handle) {
+    @Override
+    public Logger getLogger(String handle) {
         String finalHandle = (handle.isBlank()) ? "" : handle;
         return new Logger() {
             @Override
@@ -103,48 +103,58 @@ public class Log {
             }
         };
     }
-
-    public static Logger getLogger(Class<?> clazz) {
+    @Override
+    public Logger getLogger(Class<?> clazz) {
         return getLogger(clazz.getName());
     }
 
-    public static void setLogFormat(String s) {
+    @Override
+    public void setLogFormat(String s) {
         LOG_FORMAT = s;
     }
 
-    public static void setLogFormatInfo(String s) {
+    @Override
+    public void setLogFormatInfo(String s) {
         LOG_FORMAT_INFO = s;
     }
 
-    public static void setLogFormatWarn(String s) {
+    @Override
+    public void setLogFormatWarn(String s) {
         LOG_FORMAT_WARN = s;
     }
 
-    public static void setLogFormatError(String s) {
+    @Override
+    public void setLogFormatError(String s) {
         LOG_FORMAT_ERROR = s;
     }
 
-    public static void setLogFormatDebug(String s) {
+    @Override
+    public void setLogFormatDebug(String s) {
         LOG_FORMAT_DEBUG = s;
     }
 
-    public static void setLogColor(boolean b) {
+    @Override
+    public void setLogColor(boolean b) {
         LOG_COLOR = b;
     }
 
-    public static void setLogInfo(boolean b) {
+    @Override
+    public void setLogInfo(boolean b) {
         LOG_INFO = b;
     }
 
-    public static void setLogWarn(boolean b) {
+    @Override
+    public void setLogWarn(boolean b) {
         LOG_WARN = b;
     }
 
-    public static void setLogError(boolean b) {
+    @Override
+    public void setLogError(boolean b) {
         LOG_ERROR = b;
     }
 
-    public static void setLogDebug(boolean b) {
+    @Override
+    public void setLogDebug(boolean b) {
         LOG_DEBUG = b;
     }
 }

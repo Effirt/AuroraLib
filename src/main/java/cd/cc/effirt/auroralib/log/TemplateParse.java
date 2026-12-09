@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class TemplateParse {
-
     public static String render(String template, Map<String, String> vars, boolean useColor) {
         if (template == null || template.isEmpty()) return template;
         StringBuilder sb = new StringBuilder();
@@ -95,7 +94,7 @@ public class TemplateParse {
         map.put("level", level);
         map.put("handle", handle);
         map.put("message", message);
+        map.put("thread", Thread.currentThread().getName());
         return map;
     }
-
 }
