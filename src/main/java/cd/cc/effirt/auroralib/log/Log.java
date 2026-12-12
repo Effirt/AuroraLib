@@ -1,15 +1,17 @@
 package cd.cc.effirt.auroralib.log;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.util.Map;
+import java.util.Set;
 
-public class Log implements LogInterface{
-    private static volatile String LOG_FORMAT = System.getProperty("Log.format");
-    private static volatile String LOG_FORMAT_INFO = System.getProperty("Log.format.info", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${colorRgb:100,149,237}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
-    private static volatile String LOG_FORMAT_WARN = System.getProperty("Log.format.warn", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset}  ${color:yellow}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
-    private static volatile String LOG_FORMAT_ERROR = System.getProperty("Log.format.error", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${color:red}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
-    private static volatile String LOG_FORMAT_DEBUG = System.getProperty("Log.format.debug", "${colorRgb:128,128,128}${time:HH:mm:ss.SSS}${color:reset} ${colorRgb:181,181,239}${level}${color:reset} ${colorRgb:128,128,128}|${color:reset} ${colorRgb:128,128,128}[${color:reset}${handle}${colorRgb:128,128,128}]${color:reset} ${message}");
+public class Log implements LogInterface {
+    private static final String LOG_FORMAT_INFO = "${color256:240}[${time:HH:mm:ss}] [${color:reset}${handle}${color256:240}|${color:reset}${thread}${color256:240}] [${color:reset}${colorRgb:100,149,237}${level}${color:reset}${color256:240}]${color:reset} ${message}";
+    private static final String LOG_FORMAT_WARN = "${color256:240}[${time:HH:mm:ss}] [${color:reset}${handle}${color256:240}|${color:reset}${thread}${color256:240}] [${color:reset}${color:yellow}${level}${color:reset}${color256:240}]${color:reset} ${message}";
+    private static final String LOG_FORMAT_ERROR = "${color256:240}[${time:HH:mm:ss}] [${color:reset}${handle}${color256:240}|${color:reset}${thread}${color256:240}] [${color:reset}${color:red}${level}${color:reset}${color256:240}]${color:reset} ${message}";
+    private static final String LOG_FORMAT_DEBUG = "${color256:240}[${time:HH:mm:ss}] [${color:reset}${handle}${color256:240}|${color:reset}${thread}${color256:240}] [${color:reset}${colorRgb:181,181,239}${level}${color:reset}${color256:240}]${color:reset} ${message}";
+    private static final String LOG_FORMAT_THROWABLE_INFO = "${color256:240}[${time:HH:mm:ss}] [${handle}|${thread}] [${color:reset}${colorRgb:100,149,237}${level}${color:reset}${color256:240}]${color:reset} ${colorRgb:100,149,237}${message}${color:reset}";
+    private static final String LOG_FORMAT_THROWABLE_WARN = "${color256:240}[${time:HH:mm:ss}] [${handle}|${thread}] [${color:reset}${color:yellow}${level}${color:reset}${color256:240}]${color:reset} ${color:yellow}${message}${color:reset}";
+    private static final String LOG_FORMAT_THROWABLE_ERROR = "${color256:240}[${time:HH:mm:ss}] [${handle}|${thread}] [${color:reset}${color:red}${level}${color:reset}${color256:240}]${color:reset} ${color:red}${message}${color:reset}";
+    private static final String LOG_FORMAT_THROWABLE_DEBUG = "${color256:240}[${time:HH:mm:ss}] [${handle}|${thread}] [${color:reset}${colorRgb:181,181,239}${level}${color:reset}${color256:240}]${color:reset} ${colorRgb:181,181,239}${message}${color:reset}";
 
     private static volatile boolean LOG_COLOR = Boolean.parseBoolean(System.getProperty("Log.color", "true"));
     private static volatile boolean LOG_INFO = Boolean.parseBoolean(System.getProperty("Log.info", "true"));
@@ -18,22 +20,18 @@ public class Log implements LogInterface{
     private static volatile boolean LOG_DEBUG = Boolean.parseBoolean(System.getProperty("Log.debug", "false"));
 
     private static void log(LogLevelEnum level, String handle, String message, Throwable t) {
-        String throwableStack = renderThrowable(t);
         String format;
-        if (LOG_FORMAT == null) {
-            format = switch (level) {
-                case INFO -> LOG_FORMAT_INFO;
-                case WARN -> LOG_FORMAT_WARN;
-                case ERROR -> LOG_FORMAT_ERROR;
-                case DEBUG -> LOG_FORMAT_DEBUG;
-            };
-        } else {
-            format = LOG_FORMAT;
-        }
+        format = switch (level) {
+            case INFO -> LOG_FORMAT_INFO;
+            case WARN -> LOG_FORMAT_WARN;
+            case ERROR -> LOG_FORMAT_ERROR;
+            case DEBUG -> LOG_FORMAT_DEBUG;
+        };
 
         Map<String, String> vars = TemplateParse.buildVars(level.name(), handle, message);
         String logLine = TemplateParse.render(format, vars, LOG_COLOR);
 
+        String throwableStack = renderThrowable(t, level, handle);
         String finalLine = throwableStack.isEmpty()
                 ? logLine
                 : logLine + System.lineSeparator() + throwableStack;
@@ -50,12 +48,51 @@ public class Log implements LogInterface{
         log(level, handle, Fmt.fmt(format, args, argCount), throwable);
     }
 
-    private static String renderThrowable(Throwable throwable) {
+    private static String renderThrowable(Throwable throwable, LogLevelEnum level, String handle) {
         if (throwable == null) return "";
 
-        StringWriter sw = new StringWriter();
-        throwable.printStackTrace(new PrintWriter(sw));
-        return sw.toString();
+        String throwableFormat = switch (level) {
+            case INFO -> LOG_FORMAT_THROWABLE_INFO;
+            case WARN -> LOG_FORMAT_THROWABLE_WARN;
+            case ERROR -> LOG_FORMAT_THROWABLE_ERROR;
+            case DEBUG -> LOG_FORMAT_THROWABLE_DEBUG;
+        };
+
+        StringBuilder sb = new StringBuilder();
+        Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+        Throwable current = throwable;
+        boolean first = true;
+        int i = 4;
+        while (current != null && !visited.contains(current)) {
+            visited.add(current);
+
+            String msg;
+            if (first) {
+                msg = current.toString();
+            } else {
+                msg = " ".repeat(i) + "Caused by: " + current;
+                i += 4;
+            }
+
+            if (!first) {
+                Map<String, String> vars1 = TemplateParse.buildVars(level.name(), handle, "");
+                sb.append(TemplateParse.render(throwableFormat, vars1, LOG_COLOR)).append(System.lineSeparator());
+            }
+
+            Map<String, String> vars = TemplateParse.buildVars(level.name(), handle, msg);
+            sb.append(TemplateParse.render(throwableFormat, vars, LOG_COLOR)).append(System.lineSeparator());
+
+            for (StackTraceElement ste : current.getStackTrace()) {
+                Map<String, String> stackVar = TemplateParse.buildVars(level.name(), handle, (first) ? "    at " + ste : " ".repeat(i) + "at " + ste);
+                sb.append(TemplateParse.render(throwableFormat, stackVar, LOG_COLOR)).append(System.lineSeparator());
+            }
+
+            first = false;
+            current = current.getCause();
+        }
+
+        return sb.toString();
     }
 
     @Override
@@ -103,34 +140,10 @@ public class Log implements LogInterface{
             }
         };
     }
+
     @Override
     public Logger getLogger(Class<?> clazz) {
         return getLogger(clazz.getName());
-    }
-
-    @Override
-    public void setLogFormat(String s) {
-        LOG_FORMAT = s;
-    }
-
-    @Override
-    public void setLogFormatInfo(String s) {
-        LOG_FORMAT_INFO = s;
-    }
-
-    @Override
-    public void setLogFormatWarn(String s) {
-        LOG_FORMAT_WARN = s;
-    }
-
-    @Override
-    public void setLogFormatError(String s) {
-        LOG_FORMAT_ERROR = s;
-    }
-
-    @Override
-    public void setLogFormatDebug(String s) {
-        LOG_FORMAT_DEBUG = s;
     }
 
     @Override
@@ -156,5 +169,30 @@ public class Log implements LogInterface{
     @Override
     public void setLogDebug(boolean b) {
         LOG_DEBUG = b;
+    }
+
+    @Override
+    public boolean isLogColor() {
+        return LOG_COLOR;
+    }
+
+    @Override
+    public boolean isLogInfo() {
+        return LOG_INFO;
+    }
+
+    @Override
+    public boolean isLogWarn() {
+        return LOG_WARN;
+    }
+
+    @Override
+    public boolean isLogError() {
+        return LOG_ERROR;
+    }
+
+    @Override
+    public boolean isLogDebug() {
+        return LOG_DEBUG;
     }
 }

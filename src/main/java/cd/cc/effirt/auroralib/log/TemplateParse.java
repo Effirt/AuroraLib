@@ -1,7 +1,6 @@
 package cd.cc.effirt.auroralib.log;
 
-import cd.cc.effirt.auroralib.Print;
-import cd.cc.effirt.auroralib.exception.PrintException;
+import cd.cc.effirt.auroralib.exception.AnsiColorException;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -43,11 +42,21 @@ public class TemplateParse {
             if (!useColor) return "";
             String c = expr.substring(6);
             if (c.equals("reset"))
-                return Print.resetStr();
+                return AnsiColor.reset();
             try {
-                return Print.colorStr(c, false);
-            } catch (PrintException e) {
+                return AnsiColor.color(c);
+            } catch (AnsiColorException e) {
                 return "[color: " + e.getMessage() + "]";
+            }
+        }
+        if (expr.startsWith("color256:")) {
+            if (!useColor) return "";
+            String codeStr = expr.substring(9);
+            try {
+                int code = Integer.parseInt(codeStr.trim());
+                return AnsiColor.color256(code);
+            } catch (Exception e) {
+                return "[color256: " + e.getMessage() + "]";
             }
         }
         if (expr.startsWith("colorRgb:")) {
@@ -59,27 +68,17 @@ public class TemplateParse {
                 int r = Integer.parseInt(parts[0].trim());
                 int g = Integer.parseInt(parts[1].trim());
                 int b = Integer.parseInt(parts[2].trim());
-                return Print.colorRGBStr(r, g, b, false);
+                return AnsiColor.colorRgb(r, g, b);
             } catch (Exception e) {
                 return "[colorRgb: " + e.getMessage() + "]";
-            }
-        }
-        if (expr.startsWith("color256:")) {
-            if (!useColor) return "";
-            String codeStr = expr.substring(9);
-            try {
-                int code = Integer.parseInt(codeStr.trim());
-                return Print.color256Str(code, false);
-            } catch (Exception e) {
-                return "[color256: " + e.getMessage() + "]";
             }
         }
         if (expr.startsWith("style:")) {
             if (!useColor) return "";
             String s = expr.substring(6);
             try {
-                return Print.styleStr(s);
-            } catch (PrintException e) {
+                return AnsiColor.style(s);
+            } catch (AnsiColorException e) {
                 return "[style: " + e.getMessage() + "]";
             }
         }

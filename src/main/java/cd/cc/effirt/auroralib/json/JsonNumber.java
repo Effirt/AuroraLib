@@ -11,16 +11,12 @@ import java.util.Objects;
  * <p>Conversion to {@code int}, {@code long} and {@code double} follows JEP 540:
  * integral conversions succeed whenever the value is mathematically integral and
  * representable (so {@code "123.0"} converts to {@code 123}), and {@code asDouble}
- * rejects values outside the range of {@code double} instead of returning
- * infinity.
+ * allows values outside the range of {@code double}.
  */
 public record JsonNumber(BigDecimal raw) implements JsonValue {
 
     public JsonNumber {
         Objects.requireNonNull(raw, "raw");
-        if (!isRepresentable(raw)) {
-            throw new IllegalArgumentException("JSON numbers cannot represent " + raw);
-        }
     }
 
     public static JsonNumber of(String num) {
@@ -82,16 +78,6 @@ public record JsonNumber(BigDecimal raw) implements JsonValue {
     private static boolean fitsLong(BigDecimal v) {
         return v.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) <= 0
                 && v.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) >= 0;
-    }
-
-    /**
-     * Rejects values JSON cannot express. RFC 8259 numbers are base-10 digit
-     * strings; a non-terminating decimal (such as that produced by
-     * {@code BigDecimal.valueOf(1e-400)}) has no finite textual form.
-     */
-    private static boolean isRepresentable(BigDecimal v) {
-        var stripped = v.stripTrailingZeros();
-        return stripped.scale() >= 0 || stripped.precision() - stripped.scale() >= 1;
     }
 
     @Override
