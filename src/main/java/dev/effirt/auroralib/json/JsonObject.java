@@ -1,6 +1,5 @@
 package dev.effirt.auroralib.json;
 
-import dev.effirt.auroralib.exception.JsonParseException;
 import dev.effirt.auroralib.exception.JsonValueException;
 
 import java.util.Collections;
@@ -13,6 +12,10 @@ import java.util.stream.Collectors;
 /**
  * A JSON object: a sequence of uniquely named members, preserved in document
  * order.
+ *
+ * <p>Duplicate member names are rejected unconditionally, per JEP 540: an
+ * object with duplicate names is ambiguous and its handling is unpredictable
+ * across independent JSON implementations.
  */
 public record JsonObject(SequencedMap<String, JsonValue> members) implements JsonValue {
 
@@ -22,13 +25,14 @@ public record JsonObject(SequencedMap<String, JsonValue> members) implements Jso
             var k = e.getKey();
             var v = e.getValue();
             if (k == null) {
-                throw new JsonParseException("object member name must not be null");
+                throw new IllegalArgumentException("object member name must not be null");
             }
             if (v == null) {
-                throw new JsonParseException("value of object member \"" + k + "\" must not be null; use JsonNull.INSTANCE");
+                throw new IllegalArgumentException(
+                        "value of object member \"" + k + "\" must not be null; use JsonNull.INSTANCE");
             }
             if (copy.containsKey(k)) {
-                throw new JsonParseException("duplicate member name: \"" + k + "\"");
+                throw new IllegalArgumentException("duplicate member name: \"" + k + "\"");
             }
             copy.put(k, v);
         }
@@ -38,28 +42,28 @@ public record JsonObject(SequencedMap<String, JsonValue> members) implements Jso
     /**
      * Creates an object from the given entries, preserving the map's iteration
      * order and rejecting duplicate names.
+     *
+     * @throws IllegalArgumentException if a member name is duplicated or a
+     *         value is {@code null} (use {@code JsonNull.INSTANCE} for JSON null)
      */
     public static JsonObject of(Map<String, JsonValue> m) {
-        var ordered = new LinkedHashMap<String, JsonValue>();
-        for (var e : m.entrySet()) {
-            if (ordered.put(e.getKey(), e.getValue()) != null) {
-                throw new JsonParseException("duplicate member name: \"" + e.getKey() + "\"");
-            }
-        }
-        return new JsonObject(ordered);
+        return new JsonObject(new LinkedHashMap<>(m));
     }
 
     @Override
     public JsonValue get(String name) {
-        if (!members.containsKey(name)) {
-            throw new JsonValueException("JsonObject does not contain member \"" + name + "\"");
+        var v = members.get(name);
+        if (v == null) {
+            throw new JsonValueException("JsonObject does not contain member " + JsonEscape.quote(name));
         }
-        return members.get(name);
+        return v;
     }
 
     @Override
     public Optional<JsonValue> tryGet(String name) {
-        return Optional.ofNullable(members.get(name));
+        // The canonical constructor rejects null values, so a mapping present
+        // in the map is never null; an absent name is the only empty case.
+        return members.containsKey(name) ? Optional.of(members.get(name)) : Optional.empty();
     }
 
     @Override
@@ -69,7 +73,9 @@ public record JsonObject(SequencedMap<String, JsonValue> members) implements Jso
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof JsonObject(SequencedMap<String, JsonValue> members1) && members.equals(members1);
+        return this == o || (o instanceof JsonObject(
+                SequencedMap<String, JsonValue> members1
+        ) && members.equals(members1));
     }
 
     @Override

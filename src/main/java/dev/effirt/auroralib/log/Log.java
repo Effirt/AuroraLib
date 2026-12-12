@@ -31,12 +31,8 @@ public class Log implements LogInterface {
         Map<String, String> vars = TemplateParse.buildVars(level.name(), handle, message);
         String logLine = TemplateParse.render(format, vars, LOG_COLOR);
 
-        String throwableStack = renderThrowable(t, level, handle);
-        String finalLine = throwableStack.isEmpty()
-                ? logLine
-                : logLine + System.lineSeparator() + throwableStack;
-
-        IO.println(finalLine);
+        IO.println(logLine);
+        renderThrowable(t, level, handle);
     }
 
     private static void logArgs(LogLevelEnum level, String handle, String format, Object... args) {
@@ -48,8 +44,8 @@ public class Log implements LogInterface {
         log(level, handle, Fmt.fmt(format, args, argCount), throwable);
     }
 
-    private static String renderThrowable(Throwable throwable, LogLevelEnum level, String handle) {
-        if (throwable == null) return "";
+    private static void renderThrowable(Throwable throwable, LogLevelEnum level, String handle) {
+        if (throwable == null) return;
 
         String throwableFormat = switch (level) {
             case INFO -> LOG_FORMAT_THROWABLE_INFO;
@@ -58,7 +54,6 @@ public class Log implements LogInterface {
             case DEBUG -> LOG_FORMAT_THROWABLE_DEBUG;
         };
 
-        StringBuilder sb = new StringBuilder();
         Set<Throwable> visited = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
         Throwable current = throwable;
@@ -77,66 +72,63 @@ public class Log implements LogInterface {
 
             if (!first) {
                 Map<String, String> vars1 = TemplateParse.buildVars(level.name(), handle, "");
-                sb.append(TemplateParse.render(throwableFormat, vars1, LOG_COLOR)).append(System.lineSeparator());
+                IO.println(TemplateParse.render(throwableFormat, vars1, LOG_COLOR));
             }
 
             Map<String, String> vars = TemplateParse.buildVars(level.name(), handle, msg);
-            sb.append(TemplateParse.render(throwableFormat, vars, LOG_COLOR)).append(System.lineSeparator());
+            IO.println(TemplateParse.render(throwableFormat, vars, LOG_COLOR));
 
             for (StackTraceElement ste : current.getStackTrace()) {
                 Map<String, String> stackVar = TemplateParse.buildVars(level.name(), handle, (first) ? "    at " + ste : " ".repeat(i) + "at " + ste);
-                sb.append(TemplateParse.render(throwableFormat, stackVar, LOG_COLOR)).append(System.lineSeparator());
+                IO.println(TemplateParse.render(throwableFormat, stackVar, LOG_COLOR));
             }
 
             first = false;
             current = current.getCause();
         }
-
-        return sb.toString();
     }
 
     @Override
     public Logger getLogger(String handle) {
-        String finalHandle = (handle.isBlank()) ? "" : handle;
         return new Logger() {
             @Override
             public void info(String message) {
-                if (LOG_INFO) log(LogLevelEnum.INFO, finalHandle, message, null);
+                if (LOG_INFO) log(LogLevelEnum.INFO, handle, message, null);
             }
 
             @Override
             public void info(String format, Object... args) {
-                if (LOG_INFO) logArgs(LogLevelEnum.INFO, finalHandle, format, args);
+                if (LOG_INFO) logArgs(LogLevelEnum.INFO, handle, format, args);
             }
 
             @Override
             public void warn(String message) {
-                if (LOG_WARN) log(LogLevelEnum.WARN, finalHandle, message, null);
+                if (LOG_WARN) log(LogLevelEnum.WARN, handle, message, null);
             }
 
             @Override
             public void warn(String format, Object... args) {
-                if (LOG_WARN) logArgs(LogLevelEnum.WARN, finalHandle, format, args);
+                if (LOG_WARN) logArgs(LogLevelEnum.WARN, handle, format, args);
             }
 
             @Override
             public void error(String message) {
-                if (LOG_ERROR) log(LogLevelEnum.ERROR, finalHandle, message, null);
+                if (LOG_ERROR) log(LogLevelEnum.ERROR, handle, message, null);
             }
 
             @Override
             public void error(String format, Object... args) {
-                if (LOG_ERROR) logArgs(LogLevelEnum.ERROR, finalHandle, format, args);
+                if (LOG_ERROR) logArgs(LogLevelEnum.ERROR, handle, format, args);
             }
 
             @Override
             public void debug(String message) {
-                if (LOG_DEBUG) log(LogLevelEnum.DEBUG, finalHandle, message, null);
+                if (LOG_DEBUG) log(LogLevelEnum.DEBUG, handle, message, null);
             }
 
             @Override
             public void debug(String format, Object... args) {
-                if (LOG_DEBUG) logArgs(LogLevelEnum.DEBUG, finalHandle, format, args);
+                if (LOG_DEBUG) logArgs(LogLevelEnum.DEBUG, handle, format, args);
             }
         };
     }
@@ -147,52 +139,52 @@ public class Log implements LogInterface {
     }
 
     @Override
-    public void setLogColor(boolean b) {
+    public void setColor(boolean b) {
         LOG_COLOR = b;
     }
 
     @Override
-    public void setLogInfo(boolean b) {
+    public void setInfo(boolean b) {
         LOG_INFO = b;
     }
 
     @Override
-    public void setLogWarn(boolean b) {
+    public void setWarn(boolean b) {
         LOG_WARN = b;
     }
 
     @Override
-    public void setLogError(boolean b) {
+    public void setError(boolean b) {
         LOG_ERROR = b;
     }
 
     @Override
-    public void setLogDebug(boolean b) {
+    public void setDebug(boolean b) {
         LOG_DEBUG = b;
     }
 
     @Override
-    public boolean isLogColor() {
+    public boolean isEnableColor() {
         return LOG_COLOR;
     }
 
     @Override
-    public boolean isLogInfo() {
+    public boolean isEnableInfo() {
         return LOG_INFO;
     }
 
     @Override
-    public boolean isLogWarn() {
+    public boolean isEnableWarn() {
         return LOG_WARN;
     }
 
     @Override
-    public boolean isLogError() {
+    public boolean isEnableError() {
         return LOG_ERROR;
     }
 
     @Override
-    public boolean isLogDebug() {
+    public boolean isEnableDebug() {
         return LOG_DEBUG;
     }
 }

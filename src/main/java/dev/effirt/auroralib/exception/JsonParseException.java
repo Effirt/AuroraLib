@@ -3,10 +3,14 @@ package dev.effirt.auroralib.exception;
 /**
  * Thrown when JSON text does not conform to RFC 8259.
  *
- * <p>When the parser raises this, {@link #getPath()} describes where in the
- * document the error occurred (for example {@code {threadDump{threads[0}}) and
- * {@link #getLine()} / {@link #getPosition()} give the one-based source
- * location. Both are {@code -1} when unknown.
+ * <p>The message shape follows JEP 540, for example:
+ * <pre>
+ * The duplicate member name: "providers" was already parsed. Path: "{". Location: line 2, position 4.
+ * </pre>
+ * {@link #getPath()} describes where in the document the error occurred
+ * (for example {@code {threadDump{threads[0}) and {@link #getLine()} /
+ * {@link #getPosition()} give the one-based source location. Both are
+ * {@code -1} when unknown.
  */
 public class JsonParseException extends RuntimeException {
 

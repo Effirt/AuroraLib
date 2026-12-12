@@ -17,11 +17,6 @@ public record JsonBoolean(boolean value) implements JsonValue {
     }
 
     @Override
-    public boolean equals(Object o) {
-        return o instanceof JsonBoolean(boolean value1) && value == value1;
-    }
-
-    @Override
     public int hashCode() {
         return JsonValue.hashStruct(this);
     }

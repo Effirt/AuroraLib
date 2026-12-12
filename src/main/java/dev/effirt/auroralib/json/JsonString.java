@@ -22,7 +22,7 @@ public record JsonString(String value) implements JsonValue {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof JsonString(String value1) && value.equals(value1);
+        return this == o || (o instanceof JsonString(String value1) && value.equals(value1));
     }
 
     @Override

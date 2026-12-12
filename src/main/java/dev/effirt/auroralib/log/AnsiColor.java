@@ -9,12 +9,22 @@ public class AnsiColor {
 
     public static String color(String colorValue) {
         String color = switch (colorValue.toLowerCase()) {
-            case "green" -> "32";
-            case "red" -> "31";
-            case "blue" -> "34";
-            case "yellow" -> "33";
             case "black" -> "30";
+            case "red" -> "31";
+            case "green" -> "32";
+            case "yellow" -> "33";
+            case "blue" -> "34";
+            case "magenta" -> "35";
+            case "cyan" -> "36";
             case "white" -> "37";
+            case "gray", "grey" -> "90";
+            case "brightred" -> "91";
+            case "brightgreen" -> "92";
+            case "brightyellow" -> "93";
+            case "brightblue" -> "94";
+            case "brightmagenta" -> "95";
+            case "brightcyan" -> "96";
+            case "brightwhite" -> "97";
             default -> throw new AnsiColorException("Color error: " + colorValue);
         };
         return "\u001b[" + color + "m";

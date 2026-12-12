@@ -8,14 +8,13 @@ import java.util.Optional;
 public final class JsonNull implements JsonValue {
     public static final JsonNull INSTANCE = new JsonNull();
 
-    @Override
-    public Optional<JsonValue> tryValue() {
-        return Optional.empty();
+    private JsonNull() {
+        throw new Error("No instances");
     }
 
     @Override
-    public boolean equals(Object o) {
-        return o instanceof JsonNull;
+    public Optional<JsonValue> tryValue() {
+        return Optional.empty();
     }
 
     @Override

@@ -15,8 +15,10 @@ public record JsonArray(List<JsonValue> elements) implements JsonValue {
     public JsonArray {
         var copy = new ArrayList<JsonValue>(elements.size());
         for (var e : elements) {
-            // Reject nulls explicitly rather than relying on List.copyOf internals.
-            copy.add(Objects.requireNonNull(e, "array element must not be null; use JsonNull.INSTANCE"));
+            if (e == null) {
+                throw new IllegalArgumentException("array element must not be null; use JsonNull.INSTANCE");
+            }
+            copy.add(e);
         }
         elements = List.copyOf(copy);
     }
@@ -25,10 +27,19 @@ public record JsonArray(List<JsonValue> elements) implements JsonValue {
         return new JsonArray(list);
     }
 
+    /**
+     * Returns an array of the given values; convenience for building literal
+     * arrays.
+     */
+    public static JsonArray of(JsonValue... values) {
+        return new JsonArray(List.of(values));
+    }
+
     @Override
     public JsonValue get(int idx) {
-        if (idx < 0 || idx >= elements.size()) {
-            throw new JsonValueException("JsonArray index " + idx + " out of range for size " + elements.size());
+        int size = elements.size();
+        if (idx < 0 || idx >= size) {
+            throw new JsonValueException("JsonArray index " + idx + " out of range for size " + size);
         }
         return elements.get(idx);
     }
@@ -40,7 +51,7 @@ public record JsonArray(List<JsonValue> elements) implements JsonValue {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof JsonArray(List<JsonValue> elements1) && elements.equals(elements1);
+        return this == o || (o instanceof JsonArray(List<JsonValue> elements1) && elements.equals(elements1));
     }
 
     @Override

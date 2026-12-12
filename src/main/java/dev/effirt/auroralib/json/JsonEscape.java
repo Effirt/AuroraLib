@@ -12,7 +12,7 @@ package dev.effirt.auroralib.json;
  * practice, U+2028 and U+2029 are escaped as well so the emitted text is also
  * safe to embed in JavaScript source.
  */
-class JsonEscape {
+final class JsonEscape {
 
     private static final char[] HEX = "0123456789abcdef".toCharArray();
 

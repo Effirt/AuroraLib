@@ -14,8 +14,25 @@ import java.util.Optional;
  *
  * <p>Access and conversion methods throw {@link JsonValueException} when the
  * value is of the wrong type or the requested member, element, or conversion
- * is unavailable. Their messages name the actual and expected types and carry
- * the path to the offending value.
+ * is unavailable. Their messages name the actual and expected types and may
+ * carry the path to the offending value.
+ *
+ * <p>The signatures and the behaviour of the access and conversion methods
+ * follow <a href="https://openjdk.org/jeps/540">JEP 540: Simple JSON API</a>.
+ * The numeric conversions implement the JEP's rules exactly:
+ * <ul>
+ *   <li>{@link #asInt()} and {@link #asLong()} succeed only when the number is
+ *       mathematically integral and exactly representable in the target type,
+ *       so {@code 123.0} and {@code 234.56E2} convert but {@code 345.6} does
+ *       not;</li>
+ *   <li>{@link #asDouble()} rounds to the nearest {@code double} but rejects
+ *       values outside the range of {@code double} instead of producing
+ *       {@link Double#POSITIVE_INFINITY} or {@link Double#NEGATIVE_INFINITY}.
+ *       Negative zero is representable and is preserved.</li>
+ * </ul>
+ * {@code asBigDecimal} is deliberately not part of the API (JEP 540, section
+ * "Provide additional conversion methods"); convert losslessly with
+ * {@code new BigDecimal(jsonNumber.toString())}.
  */
 public sealed interface JsonValue
         permits JsonString, JsonNumber, JsonBoolean, JsonNull, JsonObject, JsonArray {
@@ -78,24 +95,51 @@ public sealed interface JsonValue
         throw new JsonValueException(typeName() + " is not a JsonArray");
     }
 
-    /** The simple name of this value's JSON type, e.g. {@code "JsonNumber"}. */
+    /**
+     * The simple name of this value's JSON type, e.g. {@code "JsonNumber"}.
+     *
+     * <p>Resolved by type test rather than {@code getClass().getSimpleName()}
+     * so the name is stable, independent of how a record or singleton was
+     * constructed and of any future subclassing.
+     */
     default String typeName() {
-        return getClass().getSimpleName();
+        return switch (this) {
+            case JsonString ignored -> "JsonString";
+            case JsonNumber ignored -> "JsonNumber";
+            case JsonBoolean ignored -> "JsonBoolean";
+            case JsonNull ignored -> "JsonNull";
+            case JsonObject ignored -> "JsonObject";
+            case JsonArray ignored -> "JsonArray";
+        };
     }
 
     /**
-     * Structural hash shared by all JSON types. Records use the default
-     * {@code Object.hashCode()}, so this must be called explicitly by each type
-     * to keep {@code hashCode} consistent with the structural {@code equals}.
+     * Structural hash shared by all JSON types, kept consistent with each
+     * type's structural {@code equals}.
+     *
+     * <p>Numbers hash by numeric value, so {@code 1}, {@code 1.0} and
+     * {@code 1e0} hash alike, matching {@code JsonNumber.equals}. Scalars use
+     * a per-type seed so that, for example, {@code JsonBoolean.TRUE} and
+     * {@code JsonNumber 1} do not collide with unrelated structural hashes.
      */
     static int hashStruct(JsonValue v) {
         return switch (v) {
-            case JsonString s -> s.value().hashCode();
-            case JsonNumber n -> n.raw().stripTrailingZeros().hashCode();
-            case JsonBoolean b -> Boolean.hashCode(b.value());
-            case JsonNull ignored -> 0;
-            case JsonObject o -> o.members().hashCode();
-            case JsonArray a -> a.elements().hashCode();
+            case JsonString s -> 31 * s.value().hashCode() + 1;
+            case JsonNumber n -> n.isNegativeZero()
+                    ? Long.hashCode(Double.doubleToRawLongBits(-0.0))
+                    : 31 * n.raw().stripTrailingZeros().hashCode() + 2;
+            case JsonBoolean b -> b.value() ? 1231 : 1237;
+            case JsonNull ignored -> 42;
+            case JsonObject o -> 31 * o.members().hashCode() + 3;
+            case JsonArray a -> 31 * a.elements().hashCode() + 4;
         };
+    }
+
+    /**
+     * Builds the {@link JsonValueException} for a type mismatch at this value,
+     * naming the actual and the expected JSON type.
+     */
+    static JsonValueException typeMismatch(JsonValue v, String expectedType) {
+        return new JsonValueException(v.typeName() + " is not a " + expectedType);
     }
 }

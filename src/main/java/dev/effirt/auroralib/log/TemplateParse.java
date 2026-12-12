@@ -6,8 +6,21 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TemplateParse {
+    /**
+     * Compiled {@code ${time:...}} patterns. Compiling a pattern is one of the
+     * most expensive operations in rendering, and log templates reuse a
+     * handful of constant patterns for the whole process lifetime.
+     */
+    private static final Map<String, DateTimeFormatter> TIME_FORMATTERS = new ConcurrentHashMap<>();
+
+    /** Returns the cached formatter for {@code pattern}, compiling it on first use. */
+    private static DateTimeFormatter timeFormatter(String pattern) {
+        return TIME_FORMATTERS.computeIfAbsent(pattern, DateTimeFormatter::ofPattern);
+    }
+
     public static String render(String template, Map<String, String> vars, boolean useColor) {
         if (template == null || template.isEmpty()) return template;
         StringBuilder sb = new StringBuilder();
@@ -36,7 +49,7 @@ public class TemplateParse {
     private static String resolveExpr(String expr, Map<String, String> vars, boolean useColor) {
         if (expr.startsWith("time:")) {
             String pattern = expr.substring(5);
-            return LocalDateTime.now().format(DateTimeFormatter.ofPattern(pattern));
+            return LocalDateTime.now().format(timeFormatter(pattern));
         }
         if (expr.startsWith("color:")) {
             if (!useColor) return "";
