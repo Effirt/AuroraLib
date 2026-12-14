@@ -9,7 +9,6 @@ public final class JsonNull implements JsonValue {
     public static final JsonNull INSTANCE = new JsonNull();
 
     private JsonNull() {
-        throw new Error("No instances");
     }
 
     @Override
